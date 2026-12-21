@@ -34,6 +34,18 @@ number.
 
 ## [Unreleased]
 
+### Fixed — evaluation
+
+Preserve embedded line breaks in quoted annotation fields. Report missing
+assessments on short rows as a ValueError with the file and physical line
+number, including after multiline records. Reject duplicate column names,
+extra cells and malformed quoting to prevent silent data loss.
+
+`evaluate` now raises `ValueError` for repeated annotation IDs or multiple
+predictions matching one annotated pair, including abstentions. Callers
+should pass one row per pair and score separate runs independently.
+Predictions without annotations are still ignored.
+
 ### Documentation — the Azure repository is named vigitwin too
 
 No bump: documentation only, with no functional or contract change. Recorded
