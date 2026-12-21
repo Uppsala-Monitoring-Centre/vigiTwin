@@ -115,8 +115,7 @@ class TestLoadAnnotations:
     def test_duplicate_pair_raises(self, tmp_path):
         """Two rows for one pair must not be silently de-duplicated.
 
-        evaluate() indexes by pair_id and would keep whichever row came last,
-        scoring against ground truth the caller never chose.
+        The loader can identify both source lines before evaluation.
         """
         path = _write(
             tmp_path,
@@ -246,3 +245,68 @@ class TestLoadedAnnotationsFeedEvaluate:
         )
         assert summary.n_pairs == 1
         assert summary.duplicates_vs_nonduplicates.true_positives == 1
+
+
+@pytest.mark.parametrize("delimiter", ["\t", ",", ";"])
+def test_quoted_notes_preserve_line_breaks(tmp_path, delimiter):
+    path = _write(
+        tmp_path,
+        delimiter.join(["report_id1", "report_id2", "duplicates_assessment", "notes"])
+        + "\r\n" + delimiter.join(["A", "B", "duplicates", '"first\r\nsecond"']) + "\r\n",
+    )
+    assert load_annotations(path)[0]["notes"] == "first\r\nsecond"
+
+
+@pytest.mark.parametrize("delimiter", ["\t", ",", ";"])
+def test_short_row_reports_missing_assessment(tmp_path, delimiter):
+    path = _write(
+        tmp_path,
+        delimiter.join(["report_id1", "report_id2", "duplicates_assessment"])
+        + "\n" + delimiter.join(["A", "B"]) + "\n",
+    )
+    with pytest.raises(ValueError, match=":2: missing duplicates_assessment"):
+        load_annotations(path)
+
+
+def test_error_line_after_multiline_note(tmp_path):
+    path = _write(
+        tmp_path,
+        "report_id1\treport_id2\tduplicates_assessment\tnotes\n"
+        'A\tB\tduplicates\t"first\nsecond"\n'
+        "C\tD\tinvalid\ttext\n",
+    )
+    with pytest.raises(ValueError, match=":4:"):
+        load_annotations(path)
+
+
+def test_comma_in_tsv_column_name_is_not_a_delimiter(tmp_path):
+    path = _write(
+        tmp_path,
+        "report_id1\treport_id2\tduplicates_assessment\tnotes, optional\n"
+        "A\tB\tduplicates\tchecked\n",
+    )
+    assert load_annotations(path)[0]["notes, optional"] == "checked"
+
+
+@pytest.mark.parametrize("delimiter", ["\t", ",", ";"])
+def test_multiline_column_before_required_fields(tmp_path, delimiter):
+    path = _write(
+        tmp_path,
+        delimiter.join(['"review\nnotes"', "report_id1", "report_id2", "duplicates_assessment"])
+        + "\n" + delimiter.join(["checked", "A", "B", "duplicates"]) + "\n",
+    )
+    assert load_annotations(path)[0]["review\nnotes"] == "checked"
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ('notes\nA,B,duplicates,"open\nC,D,unrelated,lost\n', ":3: malformed"),
+        ("notes\nA,B,duplicates,one,two\n", ":2: extra"),
+        ("duplicates_assessment\nA,B,duplicates,unrelated\n", "duplicate column"),
+    ],
+)
+def test_reject_ambiguous_annotations(tmp_path, text, error):
+    path = _write(tmp_path, "report_id1,report_id2,duplicates_assessment," + text)
+    with pytest.raises(ValueError, match=error):
+        load_annotations(path)
