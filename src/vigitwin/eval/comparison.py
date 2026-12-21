@@ -133,6 +133,12 @@ def evaluate(
         - ``ABSTAIN_AS_NONDUPLICATE``: pipeline abstains are remapped to
           ``Otherwise_related`` before scoring.
 
+    Raises
+    ------
+    ValueError
+        If annotations repeat a pair_id or multiple predictions match the
+        same annotated pair. Predictions without an annotation are ignored.
+
     Returns
     -------
     EvalSummary
@@ -140,8 +146,12 @@ def evaluate(
         binary views (duplicates-vs-nonduplicates and
         duplicates-vs-unrelated). See :mod:`.metrics` for details.
     """
-    # Index eval annotations by pair_id
-    eval_by_id = {a["pair_id"]: a for a in eval_annotations}
+    eval_by_id: dict[str, dict[str, Any]] = {}
+    for annotation in eval_annotations:
+        pid = annotation["pair_id"]
+        if pid in eval_by_id:
+            raise ValueError(f"duplicate pair_id {pid!r} in eval_annotations")
+        eval_by_id[pid] = annotation
 
     # Aligned lists for scoring
     pred_final: list[str] = []
@@ -150,11 +160,17 @@ def evaluate(
     n_abstained = 0          # annotation abstains (always excluded)
     n_pipeline_abstained = 0  # pipeline abstains (mode-dependent handling)
 
+    seen: set[str] = set()
     for result in pipeline_results:
         pid = result["pair_id"]
         ann = eval_by_id.get(pid)
         if ann is None:
             continue
+
+        # Check before abstain handling so coverage counts are per pair too.
+        if pid in seen:
+            raise ValueError(f"duplicate pair_id {pid!r} in pipeline_results")
+        seen.add(pid)
 
         assessment = ann["duplicates_assessment"]
 

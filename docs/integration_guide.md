@@ -922,11 +922,14 @@ provenance for what was annotated; nothing downstream reads them. Any additional
 columns (annotator, notes, …) are preserved on the loaded dict and ignored by
 scoring, so they remain available for stratifying an analysis.
 
-Three conditions fail at load rather than mid-run: a repeated pair (evaluation
-indexes by `pair_id` and would silently keep whichever row came last — and since
-the id is canonical, this also catches the same two reports listed twice in
-opposite orientations), a row pairing a report with itself, and a label outside
-`duplicates` / `otherwise_related` / `unrelated` / `abstain`.
+The accepted labels are `duplicates`, `otherwise_related`, `unrelated` and
+`abstain`. The loader preserves embedded line breaks in quoted fields. It
+rejects repeated column names, extra cells, malformed quoting, missing
+assessments, repeated pairs (including reversed report order), self-pairs
+and unknown labels. Direct calls to `evaluate` also reject repeated annotation
+IDs and multiple predictions for the same annotated pair, including abstains.
+Pass one annotation and one prediction per matched pair. Evaluate separate runs
+individually. Predictions without an annotation are still ignored.
 
 ---
 
